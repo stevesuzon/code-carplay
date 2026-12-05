@@ -1,0 +1,51 @@
+plugins {
+    id 'com.android.application'
+}
+
+def signingValues = [
+        store: providers.environmentVariable('CS_PLAY_KEYSTORE').orNull,
+        storePassword: providers.environmentVariable('CS_PLAY_STORE_PASSWORD').orNull,
+        alias: providers.environmentVariable('CS_PLAY_KEY_ALIAS').orNull,
+        password: providers.environmentVariable('CS_PLAY_KEY_PASSWORD').orNull
+]
+
+android {
+    namespace 'com.stevesuzon.couteausuisse'
+    compileSdk 36
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    defaultConfig {
+        applicationId 'com.stevesuzon.couteausuisse'
+        minSdk 26
+        targetSdk 36
+        versionCode 1
+        versionName '1.0'
+    }
+
+    signingConfigs {
+        if (signingValues.values().every { it }) {
+            playUpload {
+                storeFile file(signingValues.store)
+                storePassword signingValues.storePassword
+                keyAlias signingValues.alias
+                keyPassword signingValues.password
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            if (signingConfigs.findByName('playUpload')) signingConfig signingConfigs.playUpload
+        }
+    }
+}
+
+dependencies {
+    implementation 'com.android.billingclient:billing:9.1.0'
+    implementation 'androidx.core:core:1.16.0'
+    implementation platform('org.jetbrains.kotlin:kotlin-bom:1.8.22')
+}
