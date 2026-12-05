@@ -2,6 +2,7 @@ package com.stevesuzon.couteausuisse;
 
 import android.Manifest;
 import android.content.ClipData;
+import android.graphics.Bitmap;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
@@ -18,6 +19,7 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Toast;
+import android.widget.LinearLayout;
 
 import androidx.activity.ComponentActivity;
 import androidx.activity.OnBackPressedCallback;
@@ -35,6 +37,8 @@ public final class MainActivity extends ComponentActivity {
     private static final int MEDIA = 22;
     private WebView web;
     private PlayAccess play;
+    private FreeAccessAds ads;
+    private RewardAccessAds rewards;
     private ValueCallback<Uri[]> fileResult;
     private File cameraFile;
     private Uri cameraUri;
@@ -46,14 +50,20 @@ public final class MainActivity extends ComponentActivity {
         super.onCreate(state);
         web = new WebView(this);
         web.setBackgroundColor(Color.BLACK);
-        web.setOnApplyWindowInsetsListener((view, insets) -> {
+        LinearLayout layout = new LinearLayout(this);
+        layout.setOrientation(LinearLayout.VERTICAL);
+        layout.setBackgroundColor(Color.BLACK);
+        layout.addView(web, new LinearLayout.LayoutParams(-1, 0, 1));
+        layout.setOnApplyWindowInsetsListener((view, insets) -> {
             if (android.os.Build.VERSION.SDK_INT >= 30) {
                 var safe = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
                 view.setPadding(safe.left, safe.top, safe.right, safe.bottom);
             }
             return insets;
         });
-        setContentView(web);
+        setContentView(layout);
+        ads = new FreeAccessAds(this, layout);
+        rewards = new RewardAccessAds(this, layout, ads);
         WebSettings settings = web.getSettings();
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
@@ -69,6 +79,16 @@ public final class MainActivity extends ComponentActivity {
         };
         getOnBackPressedDispatcher().addCallback(this, back);
         web.setWebViewClient(new WebViewClient() {
+            @Override public void onPageStarted(WebView view, String url, Bitmap favicon) {
+                ads.setPage(null);
+                rewards.setPage(null);
+            }
+
+            @Override public void onPageFinished(WebView view, String url) {
+                ads.setPage(url);
+                rewards.setPage(url);
+            }
+
             @Override public void doUpdateVisitedHistory(WebView view, String url, boolean isReload) {
                 back.setEnabled(view.canGoBack());
             }
@@ -253,13 +273,27 @@ public final class MainActivity extends ComponentActivity {
         if (!isFinishing() && !isDestroyed()) Toast.makeText(this, text, Toast.LENGTH_LONG).show();
     }
 
+    void refreshFreeDays() {
+        ads.setPage(null);
+        if (!isFinishing() && !isDestroyed()) web.reload();
+    }
+
     void refreshAccess() {
+        ads.setPage(null);
         if (!isFinishing() && !isDestroyed()) web.loadUrl(ORIGIN + "/index.html#reglages");
     }
 
     @Override protected void onResume() {
         super.onResume();
         if (play != null) play.restore();
+        if (ads != null) ads.resume();
+        if (rewards != null) rewards.resume();
+    }
+
+    @Override protected void onPause() {
+        if (ads != null) ads.pause();
+        if (rewards != null) rewards.pause();
+        super.onPause();
     }
 
     @Override protected void onSaveInstanceState(Bundle state) {
@@ -268,6 +302,8 @@ public final class MainActivity extends ComponentActivity {
     }
 
     @Override protected void onDestroy() {
+        rewards.close();
+        ads.close();
         play.close();
         finishFile(null);
         web.destroy();

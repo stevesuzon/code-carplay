@@ -46,3 +46,33 @@ privé puis reconstruire l’AAB. Ne jamais ajouter la clé ni les mots de passe
 Préparer les captures Android à partir du compte de démonstration et fournir
 l’accès de vérification à Google. Le code d’accès web existant reste accessible
 depuis le parcours d’abonnement dans le module téléphone.
+
+## Publicité pour les comptes gratuits
+
+Le serveur doit confirmer que le compte est connecté, sans accès premium et
+sans statut administrateur. Les annonces se placent dans un emplacement séparé
+en bas de l’accueil, des jours gratuits ou des marchés à proximité.
+Les écrans de connexion, de paiement et de documents gardent tout l’espace.
+La bannière est masquée si l’état de l’abonnement est inconnu.
+
+La variante debug utilise les identifiants de test officiels. La variante
+release garde les annonces désactivées tant que les deux identifiants
+`CS_ADMOB_APP_ID` et `CS_ADMOB_BANNER_ID` ne sont pas fournis. Configurer le
+message de consentement AdMob pour l’Espace économique européen avant de tester
+un bloc réel. Mettre à jour la déclaration publicitaire, la fiche Sécurité des
+données et la page de confidentialité lors de l’activation des annonces réelles.
+
+## Annonce facultative dans « Bénéficier de jours gratuits »
+
+Une annonce regardée donne 1 jour sans abonnement et 5 jours avec abonnement.
+La personne peut regarder une annonce à nouveau après 24 h ou 120 h selon le
+gain précédent. Le compte à vie et le compte administrateur sont exclus.
+
+Pour la production, configurer un bloc récompensé dans AdMob et fournir
+`CS_ADMOB_REWARD_ID` en plus des autres identifiants. Le nom de la récompense
+AdMob est `acces_couteau_suisse`, quantité 1. Le nombre de jours est choisi
+par Couteau Suisse en fonction du compte. L’URL SSV est
+`https://couteau-suisse.appli-suzon.workers.dev/api/reward-ad/ssv`.
+Configurer le Worker avec le même identifiant dans `ADMOB_REWARD_UNIT` et
+n’activer `ADMOB_REWARD_ENABLED=1` qu’une fois le test de la confirmation signé
+validé. Le compte reçoit les jours après cette confirmation.
