@@ -1,7 +1,6 @@
 package com.stevesuzon.couteausuisse;
 
 import android.Manifest;
-import android.app.Activity;
 import android.content.ClipData;
 import android.content.Intent;
 import android.content.pm.PackageManager;
@@ -20,13 +19,15 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Toast;
 
+import androidx.activity.ComponentActivity;
+import androidx.activity.OnBackPressedCallback;
 import androidx.core.content.FileProvider;
 import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 
-public final class MainActivity extends Activity {
+public final class MainActivity extends ComponentActivity {
     static final String ORIGIN = "https://couteau-suisse.appli-suzon.workers.dev";
     private static final String HOST = Uri.parse(ORIGIN).getHost();
     private static final int CAPTURE = 20;
@@ -61,7 +62,17 @@ public final class MainActivity extends Activity {
         settings.setUserAgentString(settings.getUserAgentString() + " CouteauSuisseGooglePlay/1");
         settings.setGeolocationEnabled(true);
         play = new PlayAccess(this);
+        OnBackPressedCallback back = new OnBackPressedCallback(false) {
+            @Override public void handleOnBackPressed() {
+                web.goBack();
+            }
+        };
+        getOnBackPressedDispatcher().addCallback(this, back);
         web.setWebViewClient(new WebViewClient() {
+            @Override public void doUpdateVisitedHistory(WebView view, String url, boolean isReload) {
+                back.setEnabled(view.canGoBack());
+            }
+
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 return request.isForMainFrame() && openLink(request.getUrl());
             }
@@ -129,6 +140,7 @@ public final class MainActivity extends Activity {
             }
         });
         if (state == null || web.restoreState(state) == null) web.loadUrl(ORIGIN + "/");
+        back.setEnabled(web.canGoBack());
     }
 
     private boolean openLink(Uri uri) {
@@ -253,11 +265,6 @@ public final class MainActivity extends Activity {
     @Override protected void onSaveInstanceState(Bundle state) {
         web.saveState(state);
         super.onSaveInstanceState(state);
-    }
-
-    @Override public void onBackPressed() {
-        if (web.canGoBack()) web.goBack();
-        else super.onBackPressed();
     }
 
     @Override protected void onDestroy() {
