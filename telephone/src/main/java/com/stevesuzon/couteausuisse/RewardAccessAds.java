@@ -34,115 +34,29 @@ final class RewardAccessAds {
     private static final Uri APP = Uri.parse(MainActivity.ORIGIN);
     private final MainActivity activity;
     private final FreeAccessAds consent;
-    private final LinearLayout panel;
-    private final Button button;
-    private final TextView state;
-    private final Handler ui = new Handler(Looper.getMainLooper());
-    private final ExecutorService network = Executors.newSingleThreadExecutor();
-    private final Runnable tick = this::paint;
-    private boolean page, foreground, busy, closed, earned, inAd;
-    private long revision, retryAt, checkingUntil;
+    private final ExecutorService network=Executors.newSingleThreadExecutor();
+    private boolean page,foreground,busy,closed,earned,inAd;
+    private long revision;
     private int days;
 
-    RewardAccessAds(MainActivity activity, LinearLayout layout, FreeAccessAds consent) {
-        this.activity = activity;
-        this.consent = consent;
-        panel = new LinearLayout(activity);
-        panel.setOrientation(LinearLayout.VERTICAL);
-        panel.setVisibility(View.GONE);
-        button = new Button(activity);
-        button.setOnClickListener(v -> confirm());
-        state = new TextView(activity);
-        state.setGravity(android.view.Gravity.CENTER);
-        state.setPadding(8,4,8,8);
-        panel.addView(button,new LinearLayout.LayoutParams(-1,-2));
-        panel.addView(state,new LinearLayout.LayoutParams(-1,-2));
-        layout.addView(panel,new LinearLayout.LayoutParams(-1,-2));
+    RewardAccessAds(MainActivity activity, FreeAccessAds consent) {
+        this.activity=activity;
+        this.consent=consent;
     }
-
     void setPage(String address) {
-        Uri uri = Uri.parse(address == null ? "" : address);
-        page = "https".equals(uri.getScheme()) && APP.getHost().equals(uri.getHost()) &&
-            ("/jours-gratuits".equals(uri.getPath()) || "/jours-gratuits.html".equals(uri.getPath()));
+        Uri uri=Uri.parse(address==null?"":address);
+        page="https".equals(uri.getScheme()) && APP.getAuthority().equals(uri.getAuthority())
+            && ("/jours-gratuits".equals(uri.getPath()) || "/jours-gratuits.html".equals(uri.getPath()));
         ++revision;
-        days = 0;
-        retryAt = 0;
-        busy = false;
-        paint();
-        refresh();
+        busy=false;
     }
-
-    void resume() {
-        foreground = true;
-        paint();
-        refresh();
-    }
-
-    void pause() {
-        foreground = false;
-        if (!inAd) ++revision;
-        ui.removeCallbacks(tick);
-    }
-
-    private void refresh() {
-        if (closed || !foreground || !page || BuildConfig.AD_MOB_REWARD.isEmpty()) return;
-        request("status", result -> {
-            if (!result.optBoolean("ok")) {
-                days = 0;
-                retryAt = 0;
-                paint();
-                return;
-            }
-            apply(result);
-            if (result.optLong("retryMs") > 0 && checkingUntil > 0) {
-                checkingUntil = 0;
-                activity.message("Tes jours gratuits ont été ajoutés.");
-                activity.refreshFreeDays();
-            }
-            if (checkingUntil > SystemClock.elapsedRealtime()) {
-                ui.postDelayed(this::refresh,4000);
-            }
-            paint();
-        });
-    }
-
-    private void apply(JSONObject data) {
-        int duration = data.optInt("days");
-        days = data.optBoolean("allowed") && (duration == 1 || duration == 5) ? duration : 0;
-        retryAt = SystemClock.elapsedRealtime() + Math.max(0,data.optLong("retryMs"));
-    }
-
-    private static String timeLeft(long ms) {
-        long minutes = Math.max(1,(ms + 59999) / 60000);
-        long day = minutes / 1440;
-        long hour = minutes / 60 % 24;
-        if (day > 0) return day + (day == 1 ? " jour" : " jours") + (hour == 0 ? "" : " et " + hour + " h");
-        if (hour > 0) return hour + " h " + minutes % 60 + " min";
-        return minutes + " min";
-    }
-
-    private void paint() {
-        ui.removeCallbacks(tick);
-        long now = SystemClock.elapsedRealtime();
-        long left = retryAt - now;
-        boolean confirming = checkingUntil > now;
-        panel.setVisibility(!closed && page && foreground && (days > 0 || left > 0 || confirming)
-            ? View.VISIBLE : View.GONE);
-        button.setVisibility(days > 0 && !confirming ? View.VISIBLE : View.GONE);
-        button.setEnabled(days > 0 && !busy && !confirming);
-        if (days > 0) button.setText("Regarder une pub pour gagner " + days + (days == 1 ? " jour d’accès" : " jours d’accès"));
-        if (left > 0) state.setText("Prochaine annonce dans " + timeLeft(left));
-        else if (confirming) state.setText("Vérification de la récompense…");
-        else if (busy) state.setText("Chargement de l’annonce…");
-        else state.setText("");
-        state.setVisibility(state.length() == 0 ? View.GONE : View.VISIBLE);
-        if (left > 0 || confirming) ui.postDelayed(() -> {
-            if (retryAt > 0 && retryAt <= SystemClock.elapsedRealtime()) {
-                retryAt = 0;
-                refresh();
-            }
-            paint();
-        },Math.min(Math.max(1000,left > 0 ? left : 1000),30000));
+    boolean onBonusPage(){return page && !closed;}
+    void resume(){foreground=true;}
+    void pause(){foreground=false;}
+    void select(int slot){
+        if(!onBonusPage() || !foreground || busy)return;
+        days=slot;
+        confirm();
     }
 
     private void confirm() {
@@ -157,15 +71,13 @@ final class RewardAccessAds {
     }
 
     private void start(int expectedDays) {
+        if(busy || !onBonusPage() || !foreground)return;
         busy = true;
-        paint();
-        request("start", result -> {
-            apply(result);
+        request("start?slot="+expectedDays, result -> {
             String nonce = result.optString("nonce");
-            if (days != expectedDays || !nonce.matches("[a-f0-9-]{36}")) {
+            if (!result.optBoolean("allowed") || result.optInt("days")!=expectedDays || !nonce.matches("[a-f0-9-]{36}")) {
                 busy = false;
-                paint();
-                if (days > 0) activity.message("L’offre a changé. Vérifiez le nombre de jours et réessayez.");
+                activity.message(result.optLong("retryMs")>0 ? "Cette pub a déjà été regardée aujourd’hui." : "Cette pub est indisponible pour le moment.");
                 return;
             }
             final long launched = revision;
@@ -196,9 +108,7 @@ final class RewardAccessAds {
                         inAd = false;
                         if (!relevant(launched)) return;
                         busy=false;
-                        if (earned) checkingUntil=SystemClock.elapsedRealtime()+45000;
-                        paint();
-                        refresh();
+                        if(earned)activity.message("Vidéo terminée. Les jours validés seront récupérables à minuit.");
                     }
 
                     @Override public void onAdFailedToShowFullScreenContent(AdError error) {
@@ -218,7 +128,6 @@ final class RewardAccessAds {
 
     private void unavailable() {
         busy = false;
-        paint();
         activity.message("Aucune annonce disponible pour le moment.");
     }
 
@@ -246,7 +155,7 @@ final class RewardAccessAds {
             conn.setReadTimeout(6000);
             conn.setRequestProperty("Cookie",cookie);
             conn.setRequestProperty("Cache-Control","no-cache");
-            if ("start".equals(action)) {
+            if (action.startsWith("start?slot=")) {
                 conn.setRequestMethod("POST");
                 conn.setRequestProperty("Origin",MainActivity.ORIGIN);
             }

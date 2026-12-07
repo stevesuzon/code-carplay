@@ -207,7 +207,7 @@ final class FreeAccessAds {
             preferences.edit().putBoolean("show-options",
                 required == ConsentInformation.PrivacyOptionsRequirementStatus.REQUIRED).apply();
         }
-        privacy.setVisibility(!closed && pageAllowsAds && !BuildConfig.AD_MOB_BANNER.isEmpty() &&
+        privacy.setVisibility(!closed && pageAllowsAds && (!BuildConfig.AD_MOB_BANNER.isEmpty() || !BuildConfig.AD_MOB_REWARD.isEmpty()) &&
             preferences.getBoolean("show-options",false) ? View.VISIBLE : View.GONE);
     }
 
@@ -245,7 +245,7 @@ final class FreeAccessAds {
     }
 
     private void showIfAllowed() {
-        if (closed || !foreground || !pageAllowsAds || !freeAccount || !consentReady ||
+        if (closed || !foreground || !pageAllowsAds || BuildConfig.AD_MOB_BANNER.isEmpty() || !freeAccount || !consentReady ||
                 !consent.canRequestAds() || banner != null || failedAt + 60000 > System.currentTimeMillis()) return;
         if (!initialized) {
             initialize();

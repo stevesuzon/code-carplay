@@ -63,7 +63,7 @@ public final class MainActivity extends ComponentActivity {
         });
         setContentView(layout);
         ads = new FreeAccessAds(this, layout);
-        rewards = new RewardAccessAds(this, layout, ads);
+        rewards = new RewardAccessAds(this, ads);
         WebSettings settings = web.getSettings();
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
@@ -87,6 +87,9 @@ public final class MainActivity extends ComponentActivity {
             @Override public void onPageFinished(WebView view, String url) {
                 ads.setPage(url);
                 rewards.setPage(url);
+                if (rewards.onBonusPage()) {
+                    view.evaluateJavascript("(function(){if(window.csRewardClicks)return;window.csRewardClicks=true;document.addEventListener('click',function(e){var b=e.target.closest('button');if(!b||b.disabled||!['csAdOne','csAdTwo'].includes(b.id))return;e.preventDefault();e.stopImmediatePropagation();location.href='/android-reward/'+(b.id==='csAdOne'?'1':'2');},true);var s=document.getElementById('csAdAvailability');if(s)s.textContent='Choisissez une pub. Les jours validés seront disponibles à minuit.';})();",null);
+                }
             }
 
             @Override public void doUpdateVisitedHistory(WebView view, String url, boolean isReload) {
@@ -94,7 +97,13 @@ public final class MainActivity extends ComponentActivity {
             }
 
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
-                return request.isForMainFrame() && openLink(request.getUrl());
+                Uri dest=request.getUrl();
+                if (trusted(dest) && ("/android-reward/1".equals(dest.getPath()) || "/android-reward/2".equals(dest.getPath()))) {
+                    if (request.isForMainFrame() && request.hasGesture() && rewards.onBonusPage())
+                        rewards.select(dest.getPath().endsWith("/2") ? 2 : 1);
+                    return true;
+                }
+                return request.isForMainFrame() && openLink(dest);
             }
         });
         web.setDownloadListener((url, agent, disposition, type, length) -> {
