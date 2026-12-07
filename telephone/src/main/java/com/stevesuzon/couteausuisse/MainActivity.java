@@ -85,6 +85,7 @@ public final class MainActivity extends ComponentActivity {
             }
 
             @Override public void onPageFinished(WebView view, String url) {
+                rememberReturnPlace();
                 ads.setPage(url);
                 rewards.setPage(url);
                 if (rewards.onBonusPage()) {
@@ -299,9 +300,26 @@ public final class MainActivity extends ComponentActivity {
         if (rewards != null) rewards.resume();
     }
 
+    private void rememberReturnPlace() {
+        if (web == null || web.getUrl() == null || !trusted(Uri.parse(web.getUrl()))) return;
+        web.evaluateJavascript("[localStorage.getItem('return_lat'),localStorage.getItem('return_lon')]", raw -> {
+            android.content.SharedPreferences.Editor edit = getSharedPreferences("car-place", MODE_PRIVATE).edit();
+            try {
+                org.json.JSONArray point = new org.json.JSONArray(raw);
+                double lat = point.getDouble(0), lon = point.getDouble(1);
+                if (Math.abs(lat) <= 90 && Math.abs(lon) <= 180) {
+                    edit.putString("point", lat + "," + lon).apply();
+                    return;
+                }
+            } catch (org.json.JSONException ignored) { }
+            edit.remove("point").apply();
+        });
+    }
+
     @Override protected void onPause() {
         if (ads != null) ads.pause();
         if (rewards != null) rewards.pause();
+        rememberReturnPlace();
         super.onPause();
     }
 

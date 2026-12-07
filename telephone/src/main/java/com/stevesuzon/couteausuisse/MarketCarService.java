@@ -16,7 +16,7 @@ public final class MarketCarService extends CarAppService {
     @Override @NonNull public Session onCreateSession() {
         return new Session() {
             @Override @NonNull public Screen onCreateScreen(@NonNull Intent intent) {
-                return new MarketCarScreen(getCarContext());
+                return new CarHomeScreen(getCarContext(), false);
             }
         };
     }

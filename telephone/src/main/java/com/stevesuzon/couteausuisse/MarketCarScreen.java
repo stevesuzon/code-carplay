@@ -29,7 +29,8 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 final class MarketCarScreen extends Screen implements DefaultLifecycleObserver {
-    private static final String TITLE = "Marchés du jour";
+    private final String period;
+    private final String title;
     private static final String ENDPOINT = MainActivity.ORIGIN + "/api/car/markets";
     private final Handler main = new Handler(Looper.getMainLooper());
     private final ExecutorService network = Executors.newSingleThreadExecutor();
@@ -39,8 +40,10 @@ final class MarketCarScreen extends Screen implements DefaultLifecycleObserver {
     private JSONArray markets = new JSONArray();
     private String message = "Recherche des marchés à proximité…";
 
-    MarketCarScreen(CarContext context) {
+    MarketCarScreen(CarContext context, String period, String title) {
         super(context);
+        this.period = period;
+        this.title = title;
         getLifecycle().addObserver(this);
     }
 
@@ -108,7 +111,7 @@ final class MarketCarScreen extends Screen implements DefaultLifecycleObserver {
             conn.setDoOutput(true);
             conn.setRequestProperty("Cookie", cookie);
             conn.setRequestProperty("Content-Type", "application/json");
-            JSONObject pos = new JSONObject().put("lat", location.getLatitude()).put("lon", location.getLongitude());
+            JSONObject pos = new JSONObject().put("lat", location.getLatitude()).put("lon", location.getLongitude()).put("period", period);
             try (java.io.OutputStream out = conn.getOutputStream()) {
                 out.write(pos.toString().getBytes(StandardCharsets.UTF_8));
             }
@@ -129,7 +132,7 @@ final class MarketCarScreen extends Screen implements DefaultLifecycleObserver {
             main.post(() -> {
                 if (request != generation) return;
                 markets = items;
-                finish(request, "Aucun marché répertorié aujourd’hui à moins de 100 km.");
+                finish(request, "Aucun marché répertorié pour ce créneau à moins de 100 km.");
             });
         } catch (Exception error) {
             main.post(() -> finish(request, "Connexion impossible. Réessayez plus tard."));
@@ -146,9 +149,9 @@ final class MarketCarScreen extends Screen implements DefaultLifecycleObserver {
     }
 
     @NonNull @Override public Template onGetTemplate() {
-        if (loading) return new ListTemplate.Builder().setTitle(TITLE).setHeaderAction(Action.APP_ICON).setLoading(true).build();
+        if (loading) return new ListTemplate.Builder().setTitle(title).setHeaderAction(Action.BACK).setLoading(true).build();
         if (markets.length() == 0) return new MessageTemplate.Builder(message)
-                .setTitle(TITLE).setHeaderAction(Action.APP_ICON)
+                .setTitle(title).setHeaderAction(Action.BACK)
                 .addAction(new Action.Builder().setTitle("Réessayer").setOnClickListener(this::refresh).build()).build();
         ItemList.Builder list = new ItemList.Builder();
         for (int i = 0; i < Math.min(5, markets.length()); i++) {
@@ -164,7 +167,7 @@ final class MarketCarScreen extends Screen implements DefaultLifecycleObserver {
                         catch (RuntimeException e) { androidx.car.app.CarToast.makeText(getCarContext(), "Navigation indisponible", androidx.car.app.CarToast.LENGTH_SHORT).show(); }
                     }).build());
         }
-        return new ListTemplate.Builder().setTitle(TITLE).setHeaderAction(Action.APP_ICON).setSingleList(list.build())
+        return new ListTemplate.Builder().setTitle(title).setHeaderAction(Action.BACK).setSingleList(list.build())
                 .setActionStrip(new ActionStrip.Builder().addAction(new Action.Builder().setTitle("Actualiser")
                         .setOnClickListener(this::refresh).build()).build()).build();
     }
