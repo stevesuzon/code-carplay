@@ -29,6 +29,10 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 final class MarketCarScreen extends Screen implements DefaultLifecycleObserver {
+    private String country,brand;
+    MarketCarScreen(CarContext ctx,String country,String brand,String title){
+        this(ctx,"store",title);this.country=country;this.brand=brand;
+    }
     private final String period;
     private final String title;
     private static final String ENDPOINT = MainActivity.ORIGIN + "/api/car/markets";
@@ -103,22 +107,23 @@ final class MarketCarScreen extends Screen implements DefaultLifecycleObserver {
     private void load(int request, Location location, String cookie) {
         HttpURLConnection conn = null;
         try {
-            conn = (HttpURLConnection) new URL(ENDPOINT).openConnection();
+            conn = (HttpURLConnection) new URL(brand==null?ENDPOINT:MainActivity.ORIGIN+"/api/store-window/nearby").openConnection();
             conn.setInstanceFollowRedirects(false);
             conn.setConnectTimeout(8000);
-            conn.setReadTimeout(12000);
+            conn.setReadTimeout(brand==null?12000:50000);
             conn.setRequestMethod("POST");
             conn.setDoOutput(true);
             conn.setRequestProperty("Cookie", cookie);
             conn.setRequestProperty("Content-Type", "application/json");
             JSONObject pos = new JSONObject().put("lat", location.getLatitude()).put("lon", location.getLongitude()).put("period", period);
+            if(brand!=null)pos.put("brand",brand).put("country",country);
             try (java.io.OutputStream out = conn.getOutputStream()) {
                 out.write(pos.toString().getBytes(StandardCharsets.UTF_8));
             }
             int status = conn.getResponseCode();
             if (status != 200) {
                 String reason = status == 401 ? "À l’arrêt, reconnectez-vous sur le téléphone."
-                        : status == 403 ? "Les marchés à proximité nécessitent un abonnement actif."
+                        : status == 403 ? (brand==null?"Les marchés à proximité nécessitent un abonnement actif.":"L’annuaire est indisponible pour le moment.")
                         : "Service indisponible. Réessayez plus tard.";
                 main.post(() -> finish(request, reason));
                 return;
@@ -132,7 +137,7 @@ final class MarketCarScreen extends Screen implements DefaultLifecycleObserver {
             main.post(() -> {
                 if (request != generation) return;
                 markets = items;
-                finish(request, "Aucun marché répertorié pour ce créneau à moins de 100 km.");
+                finish(request, brand==null?"Aucun marché répertorié pour ce créneau à moins de 100 km.":"Aucun magasin localisé pour cette enseigne.");
             });
         } catch (Exception error) {
             main.post(() -> finish(request, "Connexion impossible. Réessayez plus tard."));

@@ -22,10 +22,48 @@ import org.json.JSONObject;
 final class CarHomeScreen extends Screen {
     private final boolean periods;
     private boolean checking;
+    private JSONObject stores;
+    private long end;
+    private int loadId;
+    private final android.os.Handler timer = new android.os.Handler(android.os.Looper.getMainLooper());
+    private void updateStore(){
+        if(periods)return;
+        final int id=++loadId;
+        String endpoint=MainActivity.ORIGIN+"/api/store-window";
+        String cookie=CookieManager.getInstance().getCookie(endpoint);
+        new Thread(()->{
+            JSONObject response=null; HttpURLConnection c=null;
+            try {
+                c=(HttpURLConnection)new URL(endpoint).openConnection();
+                c.setConnectTimeout(8000);c.setReadTimeout(10000);c.setInstanceFollowRedirects(false);
+                if(cookie!=null)c.setRequestProperty("Cookie",cookie);
+                if(c.getResponseCode()==200)try(BufferedReader reader=new BufferedReader(new InputStreamReader(c.getInputStream(),java.nio.charset.StandardCharsets.UTF_8))){
+                    StringBuilder data=new StringBuilder();String line;
+                    while((line=reader.readLine())!=null)data.append(line);
+                    response=new JSONObject(data.toString());
+                }
+            }catch(Exception ignored){}finally{if(c!=null)c.disconnect();}
+            JSONObject result=response;
+            timer.post(()->{if(id!=loadId)return;stores=result;
+                end=result==null||result.optLong("deadline")==0?0:android.os.SystemClock.elapsedRealtime()+Math.max(0,result.optLong("deadline")-result.optLong("now"));
+                tick();
+            });
+        },"car-store-window").start();
+    }
+    private void tick(){
+        invalidate();
+        long left=end-android.os.SystemClock.elapsedRealtime();
+        if(end!=0&&left<=0){stores=null;end=0;updateStore();return;}
+        timer.postDelayed(()->{if(end==0)updateStore();else tick();},end==0?60000:Math.min(60000,Math.max(1,left)));
+    }
 
     CarHomeScreen(CarContext context, boolean periods) {
         super(context);
         this.periods = periods;
+        if(!periods)getLifecycle().addObserver(new androidx.lifecycle.DefaultLifecycleObserver(){
+            @Override public void onStart(@NonNull androidx.lifecycle.LifecycleOwner owner){updateStore();}
+            @Override public void onStop(@NonNull androidx.lifecycle.LifecycleOwner owner){loadId++;timer.removeCallbacksAndMessages(null);stores=null;end=0;}
+        });
     }
 
     private GridItem button(String label, int icon, Runnable click) {
@@ -85,13 +123,24 @@ final class CarHomeScreen extends Screen {
     @NonNull @Override public Template onGetTemplate() {
         ItemList.Builder list = new ItemList.Builder();
         if (periods) {
-            list.addItem(button("Ce matin", android.R.drawable.ic_menu_today, () -> openMarkets("morning", "Marchés ce matin")));
-            list.addItem(button("Cet après-midi", android.R.drawable.ic_menu_recent_history, () -> openMarkets("afternoon", "Marchés cet après-midi")));
-            list.addItem(button("Ce soir", android.R.drawable.ic_menu_my_calendar, () -> openMarkets("evening", "Marchés ce soir")));
+            list.addItem(button("Marchés –100 km ce matin", android.R.drawable.ic_menu_today, () -> openMarkets("morning", "Marchés –100 km ce matin")));
+            list.addItem(button("Marchés –100 km cet après-midi", android.R.drawable.ic_menu_recent_history, () -> openMarkets("afternoon", "Marchés –100 km cet après-midi")));
+            list.addItem(button("Marchés –100 km ce soir", android.R.drawable.ic_menu_my_calendar, () -> openMarkets("evening", "Marchés –100 km ce soir")));
         } else {
             list.addItem(button("Marchés à moins de 100 km", android.R.drawable.ic_menu_mapmode,
                     () -> getCarContext().getCarService(ScreenManager.class).push(new CarHomeScreen(getCarContext(), true))));
             list.addItem(button("Retourner sur la place", android.R.drawable.ic_menu_directions, this::returnToPlace));
+            if(stores!=null){
+                if(stores.optBoolean("open")){
+                    list.addItem(button("Trouver un magasin pour déballer",android.R.drawable.ic_menu_search,()->
+                        getCarContext().getCarService(ScreenManager.class).push(new StoreChoices(getCarContext(),stores.optJSONObject("brands"),null,0))));
+                }else{
+                    long minutes=Math.max(0,(end-android.os.SystemClock.elapsedRealtime()+59999)/60000);
+                    String left=minutes/1440+" j "+(minutes%1440)/60+" h "+minutes%60+" min";
+                    list.addItem(new GridItem.Builder().setTitle(left).setText("Une nouvelle fonction dans")
+                        .setImage(new CarIcon.Builder(IconCompat.createWithResource(getCarContext(),android.R.drawable.ic_menu_recent_history)).build()).build());
+                }
+            }
         }
         return new GridTemplate.Builder().setTitle(periods ? "Marchés à moins de 100 km" : "Couteau Suisse")
                 .setHeaderAction(periods ? Action.BACK : Action.APP_ICON).setSingleList(list.build()).build();
